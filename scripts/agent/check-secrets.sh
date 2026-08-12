@@ -20,7 +20,11 @@ else
 fi
 
 EXCLUDES=(
+  # Two entries: the `**/` form never matches a path without a slash, so the
+  # repo-root .env.example needs its own exclude.
+  ":(exclude).env.example"
   ":(exclude)**/.env.example"
+  ":(exclude)scripts/check-secrets.sh"
   ":(exclude)scripts/agent/check-secrets.sh"
   ":(exclude)docs/**"
   ":(exclude)**/package-lock.json"
