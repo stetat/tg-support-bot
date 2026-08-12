@@ -1,5 +1,9 @@
 // Models land in the next ticket (DB schema & API foundation).
 // This file only wires Prisma to the compose Postgres instance.
+//
+// `prisma generate` is deliberately absent from the Dockerfile and the build
+// script: it errors out on a schema with no models. Both come back with the
+// models.
 
 generator client {
   provider = "prisma-client-js"
