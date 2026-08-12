@@ -17,6 +17,9 @@ services:
 
   api:
     build: ./api
+    # Migrate and seed before serving: a fresh volume must not need a manual
+    # step. Both are idempotent, so restarts are cheap.
+    command: sh -c "npx prisma migrate deploy && npm run seed && npm run dev"
     ports:
       - '3000:3000'
     depends_on:

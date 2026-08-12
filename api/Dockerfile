@@ -6,6 +6,7 @@ COPY package.json package-lock.json* ./
 RUN npm install
 
 COPY prisma ./prisma
+RUN npx prisma generate
 
 COPY tsconfig.json .eslintrc.json ./
 COPY src ./src
