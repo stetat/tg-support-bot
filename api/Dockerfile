@@ -7,7 +7,7 @@ RUN npm install
 
 COPY prisma ./prisma
 
-COPY tsconfig.json ./
+COPY tsconfig.json .eslintrc.json ./
 COPY src ./src
 
 EXPOSE 3000
