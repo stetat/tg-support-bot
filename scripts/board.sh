@@ -29,12 +29,12 @@ esac
 
 # --- CHANGE_ME: set after `gh project list` / `gh project field-list` ---
 OWNER=stetat
-PROJECT_NUMBER=1
+PROJECT_NUMBER=3
 PROJECT_ID=PVT_kwHOBZdwNc4BgLDU
-STATUS_FIELD_ID=stetat/tg-support-bot
+STATUS_FIELD_ID=PVTSSF_lAHOBZdwNc4BgLDUzhaYpRM
 REPO=stetat/tg-support-bot
 
-if [[ "$OWNER" == "stetat" || "$PROJECT_ID" == "PVT_kwHOBZdwNc4BgLDU" || "$STATUS_FIELD_ID" == "PVTSSF_lAHOBZdwNc4BMxTRzg79YXc" || "$REPO" == "stetat/tg-support-bot" ]]; then
+if [[ "$OWNER" == "CHANGE_ME" || "$PROJECT_ID" == "CHANGE_ME" || "$STATUS_FIELD_ID" == "CHANGE_ME" || "$REPO" == "CHANGE_ME/CHANGE_ME" ]]; then
   echo "error: scripts/agent/board.sh still has CHANGE_ME placeholders — fill OWNER/PROJECT_*/REPO" >&2
   exit 1
 fi
