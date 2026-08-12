@@ -1,0 +1,4 @@
+.agent/*
+!.agent/verify-status.example.json
+agent-config.json
+.env
