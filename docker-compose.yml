@@ -1,0 +1,58 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: support_bot
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d support_bot']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: ./api
+    ports:
+      - '3000:3000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/support_bot
+      BOT_TOKEN: ${BOT_TOKEN}
+      OPERATOR_IDS: ${OPERATOR_IDS}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+      WEBAPP_URL: ${WEBAPP_URL}
+    volumes:
+      - ./api/src:/app/src
+      - ./api/prisma:/app/prisma
+
+  bot:
+    build: ./bot
+    depends_on:
+      - api
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      API_URL: http://api:3000
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY}
+    volumes:
+      - ./bot:/app
+
+  frontend:
+    build: ./frontend
+    ports:
+      - '5173:5173'
+    environment:
+      VITE_API_URL: http://localhost:3000
+    volumes:
+      - ./frontend/src:/app/src
+      - ./frontend/index.html:/app/index.html
+
+volumes:
+  postgres_data:
