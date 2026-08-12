@@ -46,10 +46,15 @@ webhookRouter.post(
         data: { chatId: chat.id, senderType: 'USER', text: body.text },
       });
 
-      // Touch the chat so the operator list can sort by real activity.
+      // Touch the chat so the operator list can sort by real activity, and
+      // refresh the profile fields — people rename themselves in Telegram.
       const touched = await prisma.chat.update({
         where: { id: chat.id },
-        data: { updatedAt: new Date() },
+        data: {
+          updatedAt: new Date(),
+          username: body.username ?? chat.username,
+          firstName: body.firstName ?? chat.firstName,
+        },
         include: { operator: true },
       });
 

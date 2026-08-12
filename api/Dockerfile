@@ -2,6 +2,9 @@ FROM node:20-alpine
 
 WORKDIR /app
 
+# Prisma's schema engine links against OpenSSL, which the alpine image drops.
+RUN apk add --no-cache openssl
+
 COPY package.json package-lock.json* ./
 RUN npm install
 
