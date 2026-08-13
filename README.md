@@ -177,11 +177,17 @@ are milliseconds wide and cannot be reproduced by hand.
 ## Development
 
 Source directories are bind-mounted into the containers, so edits reload
-without a rebuild. Rebuild only after changing dependencies:
+without a rebuild. Rebuild after changing dependencies **or the Prisma
+schema**:
 
 ```bash
 docker compose up --build
 ```
+
+The schema is mounted, but the Prisma client is generated when the image is
+built. Edit `schema.prisma` without rebuilding and the API keeps using the old
+client — queries fail with `Unknown field ... for include statement`, which
+reads like a broken migration rather than a stale container.
 
 ## Workflow
 

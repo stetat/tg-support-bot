@@ -34,8 +34,17 @@ function withMessage(chat: ChatWithMessages, message: Message): ChatWithMessages
   return { ...chat, messages: [...chat.messages, message] };
 }
 
-function Bubble({ message, undelivered }: { message: Message; undelivered: boolean }) {
+function Bubble({ message, currentOperatorId }: { message: Message; currentOperatorId: number }) {
   const fromUser = message.senderType === 'USER';
+
+  // Authorship is only claimed when it is known. A reply written before the
+  // column existed carries no operator, and labelling it would repeat the lie
+  // fixed in #5 — here in a chat that may have changed hands several times.
+  const author = message.operator
+    ? message.operator.id === currentOperatorId
+      ? 'You'
+      : message.operator.name
+    : null;
 
   return (
     <div className={`flex ${fromUser ? 'justify-start' : 'justify-end'}`}>
@@ -46,12 +55,16 @@ function Bubble({ message, undelivered }: { message: Message; undelivered: boole
           color: fromUser ? 'var(--text)' : 'var(--accent-text)',
         }}
       >
+        {author && <p className="text-xs font-semibold opacity-80">{author}</p>}
         <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
         <div className="mt-0.5 flex items-center justify-end gap-1">
-          {undelivered && (
-            <span className="text-xs font-medium" title="Not delivered to Telegram">
+          {message.deliveryStatus === 'FAILED' && (
+            <span className="text-xs font-medium" title={message.deliveryError ?? undefined}>
               not delivered
             </span>
+          )}
+          {message.deliveryStatus === 'PENDING' && (
+            <span className="text-xs opacity-70">sending…</span>
           )}
           <time className="text-xs opacity-70">{clockTime(message.createdAt)}</time>
         </div>
@@ -63,14 +76,11 @@ function Bubble({ message, undelivered }: { message: Message; undelivered: boole
 export function Conversation({
   chatId,
   session,
-  undelivered,
   onBack,
   onToast,
 }: {
   chatId: number;
   session: Session;
-  /** Owned by App: the delivery verdict outlives this screen. */
-  undelivered: number[];
   onBack: () => void;
   onToast: (text: string) => void;
 }) {
@@ -254,7 +264,7 @@ export function Conversation({
           <Bubble
             key={message.id}
             message={message}
-            undelivered={undelivered.includes(message.id)}
+            currentOperatorId={session.operator.id}
           />
         ))}
         <div ref={bottom} />

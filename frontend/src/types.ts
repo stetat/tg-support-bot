@@ -6,12 +6,19 @@ export type Operator = {
   name: string;
 };
 
+export type DeliveryStatus = 'PENDING' | 'DELIVERED' | 'FAILED';
+
 export type Message = {
   id: number;
   chatId: number;
   senderType: 'USER' | 'OPERATOR';
   text: string;
   createdAt: string;
+  /** Who wrote it. Null on user messages, and on replies written before
+   *  authorship was recorded — those show no author rather than a guess. */
+  operator: { id: number; name: string } | null;
+  deliveryStatus: DeliveryStatus | null;
+  deliveryError: string | null;
 };
 
 export type Chat = {

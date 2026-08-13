@@ -49,10 +49,11 @@ export function ChatCard({
   currentOperatorId: number;
   onOpen: () => void;
 }) {
-  // "You" has to mean the signed-in operator. Keying it off senderType alone
-  // labels a colleague's reply as your own, which is worst exactly where it
-  // matters: someone else's chat in the Closed tab.
-  const mine = chat.operator?.id === currentOperatorId;
+  // Credit the writer, not whoever holds the chat now. Keying this off the
+  // holder was the closest we could get before the author was recorded, and it
+  // still mislabelled a colleague's reply the moment a chat changed hands.
+  const lastAuthor = chat.lastMessage?.operator;
+  const mine = lastAuthor?.id === currentOperatorId;
 
   return (
     <article
@@ -78,7 +79,9 @@ export function ChatCard({
       <p className="line-clamp-2 text-sm" style={{ color: 'var(--hint)' }}>
         {chat.lastMessage ? (
           <>
-            {chat.lastMessage.senderType === 'OPERATOR' && mine && <span>You: </span>}
+            {chat.lastMessage.senderType === 'OPERATOR' && lastAuthor && (
+              <span>{mine ? 'You' : lastAuthor.name}: </span>
+            )}
             {chat.lastMessage.text}
           </>
         ) : (
