@@ -153,6 +153,10 @@ export default function App() {
       .finally(() => setLoadingMore(false));
   }, [chats, filter, loadingMore, session]);
 
+  // Above the early returns, like every other hook here: React counts them
+  // per render, and one that only runs on some paths crashes the component.
+  const dismissToast = useCallback(() => setToast(null), []);
+
   const leaveConversation = useCallback(() => {
     setOpenChatId(null);
   }, []);
@@ -197,7 +201,7 @@ export default function App() {
 
   // Rendered on both screens: a failed delivery is announced seconds later, and
   // the operator is as likely to be back in the list by then.
-  const toastNode = toast && <Toast text={toast} onDone={() => setToast(null)} />;
+  const toastNode = toast && <Toast text={toast} onDone={dismissToast} />;
 
   if (openChatId !== null) {
     return (
