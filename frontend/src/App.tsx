@@ -7,6 +7,7 @@ import { Filters } from './components/Filters';
 import { Centered, Skeletons } from './components/States';
 import { Toast } from './components/Toast';
 import { ApiError, devLogin, listChats, validateInitData } from './lib/api';
+import { connectRealtime, subscribe } from './lib/realtime';
 import { initData, initTelegram } from './lib/telegram';
 import type { Chat, Filter, Session } from './types';
 
@@ -27,9 +28,10 @@ export default function App() {
   const [openChatId, setOpenChatId] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
-  // Bumped on the way back from a conversation. Neither filter nor session
-  // changes when a chat is taken or closed, so without this the list would
-  // still show the status it had before the operator acted on it.
+  // Bumped whenever the server says something moved. Refetching beats patching
+  // the array in place because a chat's filter membership changes with its
+  // status: claiming one has to remove it from Open, and re-deriving that per
+  // event is exactly what asking the server does, only with more code.
   const [listStamp, setListStamp] = useState(0);
 
   // Telegram hands us initData on every open, so there is nothing to persist:
@@ -108,7 +110,24 @@ export default function App() {
 
   const leaveConversation = useCallback(() => {
     setOpenChatId(null);
-    setListStamp((stamp) => stamp + 1);
+  }, []);
+
+  // One socket for the whole session; screens subscribe to it.
+  useEffect(() => {
+    if (!session) {
+      return;
+    }
+    return connectRealtime(session);
+  }, [session]);
+
+  useEffect(() => {
+    const refresh = () => setListStamp((stamp) => stamp + 1);
+    return subscribe({
+      onChatNew: refresh,
+      onChatUpdated: refresh,
+      onMessageNew: refresh,
+      onReconnect: refresh,
+    });
   }, []);
 
   if (auth.phase === 'checking') {

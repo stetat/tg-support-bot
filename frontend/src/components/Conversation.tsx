@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ApiError, actOnChat, getChat, sendMessage, type ChatAction } from '../lib/api';
+import { subscribe } from '../lib/realtime';
 import { useBackButton } from '../lib/telegram';
 import type { ChatWithMessages, Message, Session } from '../types';
 import { Centered, Skeletons } from './States';
@@ -17,6 +18,20 @@ function displayName(chat: ChatWithMessages): string {
 
 function clockTime(iso: string): string {
   return new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+/**
+ * Appends a message unless it is already there.
+ *
+ * Both the send response and the broadcast carry the operator's own message,
+ * and the socket regularly wins that race, so neither path may append blindly.
+ * Keying on id also covers the refetch after a reconnect.
+ */
+function withMessage(chat: ChatWithMessages, message: Message): ChatWithMessages {
+  if (chat.messages.some((existing) => existing.id === message.id)) {
+    return chat;
+  }
+  return { ...chat, messages: [...chat.messages, message] };
 }
 
 function Bubble({ message, undelivered }: { message: Message; undelivered: boolean }) {
@@ -82,6 +97,30 @@ export function Conversation({
 
   useEffect(load, [load]);
 
+  useEffect(
+    () =>
+      subscribe({
+        onMessageNew: (id, message) => {
+          if (id !== chatId) {
+            return;
+          }
+          setChat((current) => (current ? withMessage(current, message) : current));
+        },
+        onChatUpdated: (updated) => {
+          if (updated.id !== chatId) {
+            return;
+          }
+          setChat((current) =>
+            current
+              ? { ...current, status: updated.status, operator: updated.operator }
+              : current,
+          );
+        },
+        onReconnect: load,
+      }),
+    [chatId, load],
+  );
+
   useEffect(() => {
     bottom.current?.scrollIntoView({ behavior: 'auto' });
   }, [chat?.messages.length]);
@@ -118,9 +157,7 @@ export function Conversation({
     sendMessage(chatId, text, session)
       .then((result) => {
         setDraft('');
-        setChat((current) =>
-          current ? { ...current, messages: [...current.messages, result.message] } : current,
-        );
+        setChat((current) => (current ? withMessage(current, result.message) : current));
         if (!result.delivered) {
           setUndelivered((ids) => [...ids, result.message.id]);
           onToast('Saved, but Telegram did not accept it — the user may have blocked the bot');

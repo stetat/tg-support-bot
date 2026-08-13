@@ -20,6 +20,10 @@ export default defineConfig({
       '/api': {
         target: 'http://api:3000',
         changeOrigin: true,
+        // Without this the proxy never performs the protocol upgrade, and
+        // socket.io either degrades to polling or drops — with no error that
+        // points at the proxy.
+        ws: true,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },
