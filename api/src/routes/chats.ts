@@ -7,6 +7,7 @@ import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { resolveOperator } from '../middleware/operator.js';
 import { parseId, validateBody } from '../middleware/validate.js';
 import { chatDto, chatListItemDto, chatWithMessagesDto, messageDto } from '../serializers.js';
+import { emitChatUpdated, emitMessageNew } from '../realtime.js';
 import { sendMessage } from '../telegram.js';
 
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'CLOSED'] as const;
@@ -100,7 +101,10 @@ chatsRouter.post('/:id/claim', resolveOperator, async (req, res, next) => {
       include: { operator: true },
     });
 
-    res.json({ chat: chatDto(chat) });
+    const dto = chatDto(chat);
+    emitChatUpdated(dto);
+
+    res.json({ chat: dto });
   } catch (error) {
     next(error);
   }
@@ -138,7 +142,10 @@ chatsRouter.post('/:id/release', resolveOperator, async (req, res, next) => {
       include: { operator: true },
     });
 
-    res.json({ chat: chatDto(chat) });
+    const dto = chatDto(chat);
+    emitChatUpdated(dto);
+
+    res.json({ chat: dto });
   } catch (error) {
     next(error);
   }
@@ -157,7 +164,10 @@ chatsRouter.post('/:id/close', resolveOperator, async (req, res, next) => {
       include: { operator: true },
     });
 
-    res.json({ chat: chatDto(chat) });
+    const dto = chatDto(chat);
+    emitChatUpdated(dto);
+
+    res.json({ chat: dto });
   } catch (error) {
     next(error);
   }
@@ -187,7 +197,10 @@ chatsRouter.post(
       // deliberately not persisted — see the ticket for why.
       const delivery = await sendMessage(chat.telegramChatId, message.text);
 
-      res.status(201).json({ message: messageDto(message), delivered: delivery.delivered });
+      const dto = messageDto(message);
+      emitMessageNew(id, dto);
+
+      res.status(201).json({ message: dto, delivered: delivery.delivered });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         next(notFound(`Chat ${req.params.id} does not exist`));

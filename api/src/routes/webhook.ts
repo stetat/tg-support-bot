@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { requireInternalKey } from '../middleware/internal-key.js';
 import { validateBody } from '../middleware/validate.js';
-import { chatDto, messageDto } from '../serializers.js';
+import { emitChatNew, emitChatUpdated, emitMessageNew } from '../realtime.js';
+import { chatDto, chatListItemDto, messageDto } from '../serializers.js';
 
 const userMessageSchema = z.object({
   telegramUserId: z.union([z.string(), z.number()]).transform((value) => BigInt(value)),
@@ -58,10 +59,22 @@ webhookRouter.post(
         include: { operator: true },
       });
 
+      const created = existing === null;
+      const dto = messageDto(message);
+
+      // A new chat arrives as one item ready for the list; an existing one only
+      // moved, so the list already has it and needs the updated header.
+      if (created) {
+        emitChatNew(chatListItemDto({ ...touched, messages: [message] }));
+      } else {
+        emitChatUpdated(chatDto(touched));
+      }
+      emitMessageNew(chat.id, dto);
+
       res.status(201).json({
         chat: chatDto(touched),
-        message: messageDto(message),
-        chatCreated: existing === null,
+        message: dto,
+        chatCreated: created,
       });
     } catch (error) {
       next(error);

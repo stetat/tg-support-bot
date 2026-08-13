@@ -4,6 +4,7 @@ import express from 'express';
 import { disconnect } from './db.js';
 import { errorHandler } from './errors.js';
 import { authRouter } from './routes/auth.js';
+import { closeRealtime, initRealtime } from './realtime.js';
 import { chatsRouter } from './routes/chats.js';
 import { webhookRouter } from './routes/webhook.js';
 
@@ -28,8 +29,13 @@ const server = app.listen(port, '0.0.0.0', () => {
   console.log(`api listening on :${port}`);
 });
 
+// Shares the HTTP server on purpose: a second port would mean a second tunnel
+// and the CORS we got rid of in #5.
+initRealtime(server);
+
 process.on('SIGTERM', () => {
   server.close(async () => {
+    await closeRealtime();
     await disconnect();
     process.exit(0);
   });
