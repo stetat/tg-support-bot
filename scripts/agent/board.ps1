@@ -14,21 +14,21 @@ if ($Issue -notmatch '^\d+$') {
 }
 
 # --- CHANGE_ME ---
-$Owner = "CHANGE_ME"
-$ProjectNumber = 1
-$ProjectId = "CHANGE_ME"
-$StatusFieldId = "CHANGE_ME"
-$Repo = "CHANGE_ME/CHANGE_ME"
+$Owner = "stetat"
+$ProjectNumber = 3
+$ProjectId = "PVT_kwHOBZdwNc4BgLDU"
+$StatusFieldId = "PVTSSF_lAHOBZdwNc4BgLDUzhaYpRM"
+$Repo = "stetat/tg-support-bot"
 $StatusOptions = @{
-  backlog      = "CHANGE_ME_BACKLOG"
-  ready        = "CHANGE_ME_READY"
-  "in-progress"= "CHANGE_ME_IN_PROGRESS"
-  "in-review"  = "CHANGE_ME_IN_REVIEW"   # often same as in-progress
-  done         = "CHANGE_ME_DONE"
+  backlog      = "f75ad846"
+  ready        = "61e4505c"
+  "in-progress"= "47fc9ee4"
+  "in-review"  = "df73e18b"   # often same as in-progress
+  done         = "98236657"
   # important  = "CHANGE_ME_IMPORTANT"   # uncomment if you have this column
 }
 
-if ($Owner -eq "CHANGE_ME" -or $ProjectId -eq "CHANGE_ME" -or $StatusFieldId -eq "CHANGE_ME" -or $Repo -eq "CHANGE_ME/CHANGE_ME") {
+if ($Owner -eq "stetat" -or $ProjectId -eq "PVT_kwHOBZdwNc4BgLDU" -or $StatusFieldId -eq "PVTSSF_lAHOBZdwNc4BMxTRzg79YXc" -or $Repo -eq "stetat/tg-support-bot") {
   Write-Error "board.ps1 still has CHANGE_ME placeholders"
 }
 

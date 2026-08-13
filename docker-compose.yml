@@ -31,7 +31,6 @@ services:
       OPERATOR_IDS: ${OPERATOR_IDS}
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
-      WEBAPP_URL: ${WEBAPP_URL}
       # Opens POST /auth/dev, which mints a token without initData. Local only.
       DEV_AUTH: ${DEV_AUTH:-0}
     volumes:

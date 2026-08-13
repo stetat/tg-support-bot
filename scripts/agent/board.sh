@@ -28,11 +28,11 @@ case "$issue" in
 esac
 
 # --- CHANGE_ME: set after `gh project list` / `gh project field-list` ---
-OWNER=CHANGE_ME
-PROJECT_NUMBER=1
-PROJECT_ID=CHANGE_ME
-STATUS_FIELD_ID=CHANGE_ME
-REPO=CHANGE_ME/CHANGE_ME
+OWNER=stetat
+PROJECT_NUMBER=3
+PROJECT_ID=PVT_kwHOBZdwNc4BgLDU
+STATUS_FIELD_ID=PVTSSF_lAHOBZdwNc4BgLDUzhaYpRM
+REPO=stetat/tg-support-bot
 
 if [[ "$OWNER" == "CHANGE_ME" || "$PROJECT_ID" == "CHANGE_ME" || "$STATUS_FIELD_ID" == "CHANGE_ME" || "$REPO" == "CHANGE_ME/CHANGE_ME" ]]; then
   echo "error: scripts/agent/board.sh still has CHANGE_ME placeholders — fill OWNER/PROJECT_*/REPO" >&2
@@ -42,12 +42,12 @@ fi
 status=$(printf '%s' "$status_raw" | tr '[:upper:]' '[:lower:]' | tr '_' '-')
 case "$status" in
   # CHANGE_ME: replace option_id values with your project's Status options
-  backlog)              option_id=CHANGE_ME_BACKLOG; label=Backlog ;;
+  backlog)              option_id=f75ad846; label=Backlog ;;
   # important)         option_id=CHANGE_ME_IMPORTANT; label="Important tasks" ;;
-  ready)                option_id=CHANGE_ME_READY; label=Ready ;;
-  in-progress|progress) option_id=CHANGE_ME_IN_PROGRESS; label="In progress" ;;
-  in-review|review)     option_id=CHANGE_ME_IN_REVIEW; label="In review" ;;
-  done)                 option_id=CHANGE_ME_DONE; label=Done ;;
+  ready)                option_id=61e4505c; label=Ready ;;
+  in-progress|progress) option_id=47fc9ee4; label="In progress" ;;
+  in-review|review)     option_id=df73e18b; label="In review" ;;
+  done)                 option_id=98236657; label=Done ;;
   *)
     echo "error: unknown status '$status_raw'" >&2
     echo "  want: backlog | ready | in-progress | in-review | done" >&2
