@@ -11,6 +11,9 @@ import { connectRealtime, subscribe } from './lib/realtime';
 import { initData, initTelegram } from './lib/telegram';
 import type { Chat, Filter, Session } from './types';
 
+/** One screenful. The operator works from the top of this list. */
+const PAGE_SIZE = 20;
+
 type AuthState =
   | { phase: 'checking' }
   | { phase: 'anonymous'; error: string | null }
@@ -23,6 +26,8 @@ export default function App() {
 
   const [filter, setFilter] = useState<Filter>('open');
   const [chats, setChats] = useState<Chat[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [listError, setListError] = useState<string | null>(null);
 
   const [openChatId, setOpenChatId] = useState<number | null>(null);
@@ -87,14 +92,28 @@ export default function App() {
     }
 
     let cancelled = false;
-    setChats(null);
     setListError(null);
 
-    listChats(filter, session)
+    listChats(filter, session, { limit: PAGE_SIZE, offset: 0 })
       .then((result) => {
-        if (!cancelled) {
-          setChats(result.chats);
+        if (cancelled) {
+          return;
         }
+        // Merge rather than replace. The order shifts between requests — any
+        // chat that receives a message jumps to the top — so overwriting the
+        // first slice would leave the same chat sitting in two places.
+        setChats((current) => {
+          if (current === null) {
+            return result.chats;
+          }
+          const fresh = new Set(result.chats.map((chat) => chat.id));
+          // Drop only what the fresh page already carries. Trimming a further
+          // page's worth off the front would throw away everything the operator
+          // had loaded below it.
+          const below = current.filter((chat) => !fresh.has(chat.id));
+          return [...result.chats, ...below];
+        });
+        setHasMore(result.hasMore);
       })
       .catch((error: unknown) => {
         if (cancelled) {
@@ -107,6 +126,32 @@ export default function App() {
       cancelled = true;
     };
   }, [filter, session, listStamp]);
+
+  // A different filter is a different list, so the old rows go and the
+  // skeletons come back. A socket event is not — see the merge above.
+  useEffect(() => {
+    setChats(null);
+    setHasMore(false);
+  }, [filter]);
+
+  const loadMore = useCallback(() => {
+    if (!session || !chats || loadingMore) {
+      return;
+    }
+    setLoadingMore(true);
+    listChats(filter, session, { limit: PAGE_SIZE, offset: chats.length })
+      .then((result) => {
+        setChats((current) => {
+          const known = new Set((current ?? []).map((chat) => chat.id));
+          return [...(current ?? []), ...result.chats.filter((chat) => !known.has(chat.id))];
+        });
+        setHasMore(result.hasMore);
+      })
+      .catch((error: unknown) => {
+        setToast(error instanceof ApiError ? error.message : 'Could not load more chats');
+      })
+      .finally(() => setLoadingMore(false));
+  }, [chats, filter, loadingMore, session]);
 
   const leaveConversation = useCallback(() => {
     setOpenChatId(null);
@@ -200,6 +245,18 @@ export default function App() {
               onOpen={() => setOpenChatId(chat.id)}
             />
           ))}
+
+          {hasMore && (
+            <button
+              type="button"
+              onClick={loadMore}
+              disabled={loadingMore}
+              className="rounded-xl px-3 py-3 text-sm font-medium disabled:opacity-50"
+              style={{ background: 'var(--card)' }}
+            >
+              {loadingMore ? 'Loading…' : 'Load more'}
+            </button>
+          )}
         </div>
       )}
     </main>

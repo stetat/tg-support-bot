@@ -74,8 +74,14 @@ export function devLogin(telegramId: string): Promise<Session & { expiresIn: num
  * holds, which is operatorId plus IN_PROGRESS — without the status a closed
  * chat would show up under both Mine and Closed.
  */
-export function listChats(filter: Filter, session: Session): Promise<{ chats: Chat[] }> {
+export function listChats(
+  filter: Filter,
+  session: Session,
+  page: { limit: number; offset: number },
+): Promise<{ chats: Chat[]; hasMore: boolean }> {
   const params = new URLSearchParams();
+  params.set('limit', String(page.limit));
+  params.set('offset', String(page.offset));
   if (filter === 'open') {
     params.set('status', 'OPEN');
   } else if (filter === 'closed') {
