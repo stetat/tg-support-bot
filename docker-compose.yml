@@ -32,6 +32,8 @@ services:
       JWT_SECRET: ${JWT_SECRET}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY}
       WEBAPP_URL: ${WEBAPP_URL}
+      # Opens POST /auth/dev, which mints a token without initData. Local only.
+      DEV_AUTH: ${DEV_AUTH:-0}
     volumes:
       - ./api/src:/app/src
       - ./api/prisma:/app/prisma
@@ -51,11 +53,13 @@ services:
     build: ./frontend
     ports:
       - '5173:5173'
-    environment:
-      VITE_API_URL: http://localhost:3000
+    depends_on:
+      - api
     volumes:
       - ./frontend/src:/app/src
       - ./frontend/index.html:/app/index.html
+      # Mounted so the dev-server proxy can be changed without a rebuild.
+      - ./frontend/vite.config.ts:/app/vite.config.ts
 
 volumes:
   postgres_data:

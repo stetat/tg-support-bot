@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 
+import { verifyOperatorToken } from '../auth/token.js';
 import { prisma } from '../db.js';
 import { forbidden, unauthorized } from '../errors.js';
 
@@ -15,19 +16,14 @@ declare module 'express-serve-static-core' {
   }
 }
 
-function allowlist(): bigint[] {
-  return (process.env.OPERATOR_IDS ?? '')
-    .split(',')
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .map((part) => BigInt(part));
-}
-
 /**
- * Identifies the acting operator.
+ * Identifies the acting operator from the session token.
  *
- * Reads the X-Operator-Id header for now. The mini app ticket swaps this body
- * for a JWT lookup — routes stay untouched because they only read req.operator.
+ * Routes only ever read req.operator, which is why swapping the X-Operator-Id
+ * header from #3 for a JWT touched nothing but this file. The allowlist is
+ * checked when the token is minted (see auth/operators.ts), so a removed
+ * operator keeps working until their token expires — the TTL is short for
+ * exactly that reason.
  */
 export async function resolveOperator(
   req: Request,
@@ -35,25 +31,25 @@ export async function resolveOperator(
   next: NextFunction,
 ): Promise<void> {
   try {
-    const raw = req.header('x-operator-id')?.trim();
-    if (!raw) {
-      throw unauthorized('X-Operator-Id header is missing');
+    const header = req.header('authorization')?.trim() ?? '';
+    const [scheme, token] = header.split(/\s+/);
+
+    if (!header || scheme?.toLowerCase() !== 'bearer' || !token) {
+      throw unauthorized('Authorization: Bearer <token> is missing');
     }
 
-    let telegramId: bigint;
-    try {
-      telegramId = BigInt(raw);
-    } catch {
-      throw unauthorized('X-Operator-Id must be a Telegram user id');
+    const verified = verifyOperatorToken(token);
+    if (!verified.ok) {
+      throw unauthorized(verified.reason);
     }
 
-    if (!allowlist().includes(telegramId)) {
-      throw forbidden('This Telegram id is not on the operator allowlist');
-    }
+    const operator = await prisma.operator.findUnique({
+      where: { id: verified.claims.operatorId },
+    });
 
-    const operator = await prisma.operator.findUnique({ where: { telegramId } });
     if (!operator) {
-      throw forbidden('Operator is allowlisted but missing from the database — run the seed');
+      // The token outlived its row — a reset database, most likely.
+      throw forbidden('Operator from the session no longer exists');
     }
 
     req.operator = { id: operator.id, telegramId: operator.telegramId, name: operator.name };

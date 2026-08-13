@@ -3,6 +3,7 @@ import express from 'express';
 
 import { disconnect } from './db.js';
 import { errorHandler } from './errors.js';
+import { authRouter } from './routes/auth.js';
 import { chatsRouter } from './routes/chats.js';
 import { webhookRouter } from './routes/webhook.js';
 
@@ -15,6 +16,7 @@ app.get('/health', (_req, res) => {
   res.json({ status: 'ok', service: 'api' });
 });
 
+app.use('/auth', authRouter);
 app.use('/chats', chatsRouter);
 app.use('/webhook', webhookRouter);
 
