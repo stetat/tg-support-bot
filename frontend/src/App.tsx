@@ -132,7 +132,7 @@ export default function App() {
       {!listError && chats && chats.length > 0 && (
         <div className="flex flex-col gap-2 p-2">
           {chats.map((chat) => (
-            <ChatCard key={chat.id} chat={chat} />
+            <ChatCard key={chat.id} chat={chat} currentOperatorId={auth.session.operator.id} />
           ))}
         </div>
       )}

@@ -40,7 +40,18 @@ function relativeTime(iso: string): string {
   return `${Math.floor(hours / 24)}d ago`;
 }
 
-export function ChatCard({ chat }: { chat: Chat }) {
+export function ChatCard({
+  chat,
+  currentOperatorId,
+}: {
+  chat: Chat;
+  currentOperatorId: number;
+}) {
+  // "You" has to mean the signed-in operator. Keying it off senderType alone
+  // labels a colleague's reply as your own, which is worst exactly where it
+  // matters: someone else's chat in the Closed tab.
+  const mine = chat.operator?.id === currentOperatorId;
+
   return (
     <article
       className="flex flex-col gap-1 rounded-xl p-3"
@@ -56,7 +67,7 @@ export function ChatCard({ chat }: { chat: Chat }) {
       <p className="line-clamp-2 text-sm" style={{ color: 'var(--hint)' }}>
         {chat.lastMessage ? (
           <>
-            {chat.lastMessage.senderType === 'OPERATOR' && <span>You: </span>}
+            {chat.lastMessage.senderType === 'OPERATOR' && mine && <span>You: </span>}
             {chat.lastMessage.text}
           </>
         ) : (
