@@ -1,0 +1,5 @@
+# The bot service runs with /app on the path, so its modules import siblings by
+# bare name (`import main`). Without this, ruff reads `main` as a third-party
+# package when invoked from the repo root and disagrees with itself about import
+# grouping depending on where it was started.
+src = ["bot"]
