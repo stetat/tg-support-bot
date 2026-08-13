@@ -25,13 +25,17 @@ export type InitDataResult =
 
 /**
  * The check string is every field except `hash`, sorted by key, joined with
- * newlines. `signature` is dropped too: it belongs to Telegram's newer
- * Ed25519 scheme and is not part of the HMAC input.
+ * newlines.
+ *
+ * `hash` is the only exclusion. `signature` belongs to Telegram's separate
+ * Ed25519 scheme, but it is still a field of initData and still counts towards
+ * the HMAC — dropping it produced a shorter string and a hash that never
+ * matched anything real.
  */
 function dataCheckString(params: URLSearchParams): string {
   const pairs: string[] = [];
   for (const [key, value] of params) {
-    if (key === 'hash' || key === 'signature') {
+    if (key === 'hash') {
       continue;
     }
     pairs.push(`${key}=${value}`);
