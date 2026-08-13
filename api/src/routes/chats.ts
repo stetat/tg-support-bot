@@ -22,7 +22,9 @@ const operatorMessageSchema = z.object({
 
 export const chatsRouter = Router();
 
-chatsRouter.get('/', async (req, res, next) => {
+// Reading is operator-only too: these payloads are other people's support
+// conversations, and until #5 there was no way to require a session for them.
+chatsRouter.get('/', resolveOperator, async (req, res, next) => {
   try {
     const query = listQuerySchema.safeParse(req.query);
     if (!query.success) {
@@ -47,7 +49,7 @@ chatsRouter.get('/', async (req, res, next) => {
   }
 });
 
-chatsRouter.get('/:id', async (req, res, next) => {
+chatsRouter.get('/:id', resolveOperator, async (req, res, next) => {
   try {
     const id = parseId(req.params.id, 'chat');
     const chat = await prisma.chat.findUnique({

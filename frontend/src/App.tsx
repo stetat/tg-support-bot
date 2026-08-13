@@ -1,10 +1,141 @@
+import { useCallback, useEffect, useState } from 'react';
+
+import { ChatCard } from './components/ChatCard';
+import { DevLogin } from './components/DevLogin';
+import { Filters } from './components/Filters';
+import { Centered, Skeletons } from './components/States';
+import { ApiError, devLogin, listChats, validateInitData } from './lib/api';
+import { initData, initTelegram } from './lib/telegram';
+import type { Chat, Filter, Session } from './types';
+
+type AuthState =
+  | { phase: 'checking' }
+  | { phase: 'anonymous'; error: string | null }
+  | { phase: 'rejected'; message: string }
+  | { phase: 'ready'; session: Session };
+
 export default function App() {
+  const [auth, setAuth] = useState<AuthState>({ phase: 'checking' });
+  const [signingIn, setSigningIn] = useState(false);
+
+  const [filter, setFilter] = useState<Filter>('open');
+  const [chats, setChats] = useState<Chat[] | null>(null);
+  const [listError, setListError] = useState<string | null>(null);
+
+  // Telegram hands us initData on every open, so there is nothing to persist:
+  // a reload simply authenticates again.
+  useEffect(() => {
+    initTelegram();
+    const data = initData();
+
+    if (!data) {
+      setAuth({ phase: 'anonymous', error: null });
+      return;
+    }
+
+    let cancelled = false;
+    validateInitData(data)
+      .then((result) => {
+        if (!cancelled) {
+          setAuth({ phase: 'ready', session: { token: result.token, operator: result.operator } });
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        const message =
+          error instanceof ApiError ? error.message : 'Could not verify your Telegram session';
+        setAuth({ phase: 'rejected', message });
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const signInAsDev = useCallback((telegramId: string) => {
+    setSigningIn(true);
+    devLogin(telegramId)
+      .then((result) => {
+        setAuth({ phase: 'ready', session: { token: result.token, operator: result.operator } });
+      })
+      .catch((error: unknown) => {
+        const message = error instanceof ApiError ? error.message : 'Sign in failed';
+        setAuth({ phase: 'anonymous', error: message });
+      })
+      .finally(() => setSigningIn(false));
+  }, []);
+
+  const session = auth.phase === 'ready' ? auth.session : null;
+
+  useEffect(() => {
+    if (!session) {
+      return;
+    }
+
+    let cancelled = false;
+    setChats(null);
+    setListError(null);
+
+    listChats(filter, session)
+      .then((result) => {
+        if (!cancelled) {
+          setChats(result.chats);
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setListError(error instanceof ApiError ? error.message : 'Could not load chats');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filter, session]);
+
+  if (auth.phase === 'checking') {
+    return <Skeletons />;
+  }
+
+  if (auth.phase === 'anonymous') {
+    return <DevLogin onSubmit={signInAsDev} pending={signingIn} error={auth.error} />;
+  }
+
+  if (auth.phase === 'rejected') {
+    return <Centered title="You cannot open this app" detail={auth.message} />;
+  }
+
   return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-6 text-center">
-      <h1 className="text-lg font-semibold">Support Operators</h1>
-      <p className="text-sm" style={{ color: 'var(--hint)' }}>
-        Mini app scaffold. Chat list lands in the next tickets.
-      </p>
+    <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col">
+      <Filters active={filter} onChange={setFilter} />
+
+      {listError && <Centered title="Could not load chats" detail={listError} />}
+
+      {!listError && chats === null && <Skeletons />}
+
+      {!listError && chats?.length === 0 && (
+        <Centered
+          title="Nothing here yet"
+          detail={
+            filter === 'open'
+              ? 'New conversations will show up as soon as someone writes to the bot.'
+              : filter === 'mine'
+                ? 'Chats you take will appear here.'
+                : 'Closed conversations will be kept here.'
+          }
+        />
+      )}
+
+      {!listError && chats && chats.length > 0 && (
+        <div className="flex flex-col gap-2 p-2">
+          {chats.map((chat) => (
+            <ChatCard key={chat.id} chat={chat} />
+          ))}
+        </div>
+      )}
     </main>
   );
 }

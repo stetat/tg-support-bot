@@ -6,6 +6,10 @@
   --bg: var(--tg-theme-bg-color, #ffffff);
   --text: var(--tg-theme-text-color, #000000);
   --hint: var(--tg-theme-hint-color, #707579);
+  --card: var(--tg-theme-secondary-bg-color, #f1f1f4);
+  --accent: var(--tg-theme-button-color, #3390ec);
+  --accent-text: var(--tg-theme-button-text-color, #ffffff);
+  --danger: var(--tg-theme-destructive-text-color, #e53935);
 }
 
 body {
