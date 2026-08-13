@@ -85,3 +85,16 @@ export function emitChatUpdated(chat: ChatPayload): void {
 export function emitMessageNew(chatId: number, message: MessagePayload): void {
   io?.emit('message:new', { chatId, message });
 }
+
+/**
+ * How one delivery attempt ended, sent after the route has already answered.
+ * This is the only way to report something that happens after the response.
+ */
+export function emitMessageDelivery(
+  chatId: number,
+  messageId: number,
+  delivered: boolean,
+  reason?: string,
+): void {
+  io?.emit('message:delivery', { chatId, messageId, delivered, reason });
+}

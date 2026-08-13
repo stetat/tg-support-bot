@@ -8,6 +8,8 @@
  * about out of band.
  */
 
+import { emitMessageDelivery } from './realtime.js';
+
 const TIMEOUT_MS = 10_000;
 
 export type DeliveryResult = { delivered: true } | { delivered: false; reason: string };
@@ -48,4 +50,38 @@ export async function sendMessage(chatId: bigint, text: string): Promise<Deliver
     console.warn(`telegram: chat ${chatId} delivery failed: ${reason}`);
     return { delivered: false, reason: 'request_failed' };
   }
+}
+
+/**
+ * Delivers after the route has already answered, then reports the outcome over
+ * the socket.
+ *
+ * The operator waits for confirmation that we accepted their message, which the
+ * database write already guarantees — not for Telegram to digest it. Awaiting
+ * delivery inside the request made every reply cost the full timeout whenever
+ * Telegram was slow.
+ *
+ * Nothing here may reject: an unhandled rejection in a floating promise takes
+ * the whole process down, so the catch is a safety net rather than a formality.
+ */
+export function deliverInBackground(
+  chatId: number,
+  telegramChatId: bigint,
+  messageId: number,
+  text: string,
+): void {
+  void sendMessage(telegramChatId, text)
+    .then((result) => {
+      emitMessageDelivery(
+        chatId,
+        messageId,
+        result.delivered,
+        result.delivered ? undefined : result.reason,
+      );
+    })
+    .catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : 'delivery crashed';
+      console.error(`telegram: background delivery for message ${messageId} threw: ${reason}`);
+      emitMessageDelivery(chatId, messageId, false, 'delivery_failed');
+    });
 }

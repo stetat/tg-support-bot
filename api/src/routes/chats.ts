@@ -8,7 +8,7 @@ import { resolveOperator } from '../middleware/operator.js';
 import { parseId, validateBody } from '../middleware/validate.js';
 import { chatDto, chatListItemDto, chatWithMessagesDto, messageDto } from '../serializers.js';
 import { emitChatUpdated, emitMessageNew } from '../realtime.js';
-import { sendMessage } from '../telegram.js';
+import { deliverInBackground } from '../telegram.js';
 
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'CLOSED'] as const;
 
@@ -192,15 +192,18 @@ chatsRouter.post(
         prisma.chat.update({ where: { id }, data: { updatedAt: new Date() } }),
       ]);
 
-      // Store first, deliver second: a Telegram failure must not cost us the
-      // operator's text. `delivered` is the outcome of this one attempt and is
-      // deliberately not persisted — see the ticket for why.
-      const delivery = await sendMessage(chat.telegramChatId, message.text);
-
       const dto = messageDto(message);
+
+      // Broadcast before delivery, not after: other operators have nothing to
+      // do with Telegram, and until #8 this emit sat behind the await — so a
+      // slow Telegram froze the conversation for everyone, not just the sender.
       emitMessageNew(id, dto);
 
-      res.status(201).json({ message: dto, delivered: delivery.delivered });
+      // Fire and forget. The write above is the confirmation the operator is
+      // waiting for; how Telegram took it arrives later as message:delivery.
+      deliverInBackground(id, chat.telegramChatId, message.id, message.text);
+
+      res.status(201).json({ message: dto });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         next(notFound(`Chat ${req.params.id} does not exist`));
