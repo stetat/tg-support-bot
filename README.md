@@ -21,8 +21,9 @@ built ticket by ticket — see issue #1 for the plan.
 
 - Docker Desktop (or Docker Engine with the Compose plugin)
 - A Telegram bot token from [@BotFather](https://t.me/BotFather)
-- A tunnel to your machine for the mini app — [ngrok](https://ngrok.com/) or
-  localtunnel. Telegram only opens mini apps over public HTTPS.
+
+A tunnel for the mini app is not a prerequisite — `docker compose` starts one
+for you. See [Opening the mini app](#opening-the-mini-app).
 
 ## Setup
 
@@ -64,11 +65,32 @@ Restart the API after editing: `docker compose restart api`.
 
 ## Opening the mini app
 
-1. Expose the frontend: `ngrok http 5173`.
-2. Put the https URL ngrok prints into `WEBAPP_URL` in `.env`.
+Telegram only opens mini apps over public HTTPS, so the stack ships a
+`cloudflared` service that tunnels the frontend. It needs no Cloudflare
+account and no domain.
+
+1. Start the stack. The tunnel comes up with it and prints its address:
+
+   ```bash
+   docker compose logs cloudflared | grep trycloudflare.com
+   ```
+
+   You are looking for a line like
+   `https://dealing-try-baseline-stress.trycloudflare.com`.
+
+2. Put that URL into `WEBAPP_URL` in `.env`.
+
 3. In BotFather: `/mybots` → your bot → *Bot Settings* → *Menu Button* → paste
    the same URL.
+
 4. Open the bot in Telegram and tap the menu button.
+
+One tunnel is enough for everything: the API and the websocket are reached
+through the mini app's own origin, proxied by the Vite dev server.
+
+> **The address changes every time `cloudflared` restarts.** A quick tunnel is
+> anonymous and therefore temporary. After a restart, repeat steps 1–3 with the
+> new URL. Nothing else in the project hardcodes it.
 
 ## Environment variables
 
