@@ -4,13 +4,22 @@ import type { Chat, Message, Operator } from '@prisma/client';
  * Telegram ids are BigInt in the database and JSON.stringify refuses those,
  * so every id crosses the wire as a string.
  */
-export function messageDto(message: Message) {
+type MessageWithAuthor = Message & { operator?: Operator | null };
+
+export function messageDto(message: MessageWithAuthor) {
   return {
     id: message.id,
     chatId: message.chatId,
     senderType: message.senderType,
     text: message.text,
     createdAt: message.createdAt.toISOString(),
+    // Null on user messages and on operator replies written before the column
+    // existed. The mini app shows no author rather than inventing one.
+    operator: message.operator
+      ? { id: message.operator.id, name: message.operator.name }
+      : null,
+    deliveryStatus: message.deliveryStatus,
+    deliveryError: message.deliveryError,
   };
 }
 

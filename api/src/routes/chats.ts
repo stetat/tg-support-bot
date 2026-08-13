@@ -8,7 +8,7 @@ import { resolveOperator } from '../middleware/operator.js';
 import { parseId, validateBody } from '../middleware/validate.js';
 import { chatDto, chatListItemDto, chatWithMessagesDto, messageDto } from '../serializers.js';
 import { emitChatUpdated, emitMessageNew } from '../realtime.js';
-import { deliverInBackground } from '../telegram.js';
+import { deliverInBackground } from '../delivery.js';
 
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'CLOSED'] as const;
 
@@ -40,7 +40,12 @@ chatsRouter.get('/', resolveOperator, async (req, res, next) => {
       orderBy: { updatedAt: 'desc' },
       include: {
         operator: true,
-        messages: { orderBy: { createdAt: 'desc' }, take: 1 },
+        messages: {
+          orderBy: { createdAt: 'desc' },
+          take: 1,
+          // The card decides "You:" from the author, not the chat holder.
+          include: { operator: true },
+        },
       },
     });
 
@@ -55,7 +60,10 @@ chatsRouter.get('/:id', resolveOperator, async (req, res, next) => {
     const id = parseId(req.params.id, 'chat');
     const chat = await prisma.chat.findUnique({
       where: { id },
-      include: { operator: true, messages: { orderBy: { createdAt: 'asc' } } },
+      include: {
+        operator: true,
+        messages: { orderBy: { createdAt: 'asc' }, include: { operator: true } },
+      },
     });
 
     if (!chat) {
@@ -245,7 +253,17 @@ chatsRouter.post(
         }
 
         const message = await tx.message.create({
-          data: { chatId: id, senderType: 'OPERATOR', text: body.text },
+          // PENDING from the start: delivery runs after this transaction, and a
+          // row that never says so would be indistinguishable from a user
+          // message on reload.
+          data: {
+            chatId: id,
+            senderType: 'OPERATOR',
+            text: body.text,
+            operatorId: operator.id,
+            deliveryStatus: 'PENDING',
+          },
+          include: { operator: true },
         });
 
         // Read inside the transaction: it used to come from the ownership check

@@ -18,6 +18,14 @@ enum SenderType {
   OPERATOR
 }
 
+/// How one delivery attempt to Telegram ended. Absent on user messages, which
+/// arrive from Telegram and have no delivery of their own.
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
 /// Support staff. OPERATOR_IDS decides who may act; this table exists so
 /// Chat.operatorId has a real foreign key and a name to display.
 model Operator {
@@ -26,7 +34,8 @@ model Operator {
   name       String
   createdAt  DateTime @default(now()) @map("created_at")
 
-  chats Chat[]
+  chats    Chat[]
+  messages Message[]
 
   @@map("operators")
 }
@@ -58,7 +67,19 @@ model Message {
   text       String
   createdAt  DateTime   @default(now()) @map("created_at")
 
-  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  /// Who wrote it. Null for user messages, and for operator messages written
+  /// before this column existed — their author is genuinely unknown and is not
+  /// backfilled, because guessing it would answer the very question the column
+  /// was added to answer.
+  operatorId Int? @map("operator_id")
+
+  /// Outcome of the last delivery attempt, and why it failed. Null on user
+  /// messages: nothing was delivered.
+  deliveryStatus DeliveryStatus? @map("delivery_status")
+  deliveryError  String?         @map("delivery_error")
+
+  chat     Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  operator Operator? @relation(fields: [operatorId], references: [id])
 
   @@index([chatId, createdAt])
   @@map("messages")
