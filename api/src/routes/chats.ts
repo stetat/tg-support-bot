@@ -13,9 +13,26 @@ import { deliverInBackground } from '../delivery.js';
 
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'CLOSED'] as const;
 
+/** Anything above this in one response is a page nobody reads and a payload
+ *  the mini app has to parse on a phone. */
+const MAX_PAGE = 50;
+const DEFAULT_PAGE = 20;
+
 const listQuerySchema = z.object({
   status: z.enum(STATUSES).optional(),
   operatorId: z.coerce.number().int().positive().optional(),
+  // Clamped rather than rejected: a caller asking for too much gets the most
+  // we are willing to send, not an error it has to handle. Nonsense falls back
+  // to the default instead — asking for "abc" should not earn a bigger page
+  // than asking for nothing.
+  limit: z.coerce
+    .number()
+    .int()
+    .positive()
+    .catch(DEFAULT_PAGE)
+    .transform((n) => Math.min(n, MAX_PAGE))
+    .optional(),
+  offset: z.coerce.number().int().min(0).catch(0).optional(),
 });
 
 const transferSchema = z.object({
@@ -37,12 +54,19 @@ chatsRouter.get('/', resolveOperator, async (req, res, next) => {
       throw badRequest('invalid_query', 'Query is invalid', query.error.flatten());
     }
 
-    const chats = await prisma.chat.findMany({
+    const limit = query.data.limit ?? DEFAULT_PAGE;
+    const offset = query.data.offset ?? 0;
+
+    // One more than asked for: if it comes back, there is another page. Cheaper
+    // than a second count() over the same filter for a number nobody displays.
+    const rows = await prisma.chat.findMany({
       where: {
         status: query.data.status as ChatStatus | undefined,
         operatorId: query.data.operatorId,
       },
       orderBy: { updatedAt: 'desc' },
+      skip: offset,
+      take: limit + 1,
       include: {
         operator: true,
         messages: {
@@ -54,7 +78,9 @@ chatsRouter.get('/', resolveOperator, async (req, res, next) => {
       },
     });
 
-    res.json({ chats: chats.map(chatListItemDto) });
+    const hasMore = rows.length > limit;
+
+    res.json({ chats: rows.slice(0, limit).map(chatListItemDto), hasMore });
   } catch (error) {
     next(error);
   }
