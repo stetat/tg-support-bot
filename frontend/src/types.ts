@@ -27,6 +27,14 @@ export type Chat = {
   lastMessage: Message | null;
 };
 
+/**
+ * What GET /chats/:id returns. Deliberately a separate type from Chat: the
+ * claim/release/close routes answer with a Chat and no messages at all.
+ */
+export type ChatWithMessages = Omit<Chat, 'lastMessage'> & {
+  messages: Message[];
+};
+
 export type Session = {
   token: string;
   operator: Operator;

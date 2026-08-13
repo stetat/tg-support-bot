@@ -7,7 +7,7 @@
  * covers both the app and the API.
  */
 
-import type { Chat, Filter, Session } from '../types';
+import type { Chat, ChatWithMessages, Filter, Message, Session } from '../types';
 
 const BASE = '/api';
 
@@ -86,4 +86,35 @@ export function listChats(filter: Filter, session: Session): Promise<{ chats: Ch
   }
 
   return request(`/chats?${params.toString()}`, {}, session.token);
+}
+
+export function getChat(id: number, session: Session): Promise<{ chat: ChatWithMessages }> {
+  return request(`/chats/${id}`, {}, session.token);
+}
+
+export function sendMessage(
+  id: number,
+  text: string,
+  session: Session,
+): Promise<{ message: Message; delivered: boolean }> {
+  return request(
+    `/chats/${id}/messages`,
+    { method: 'POST', body: JSON.stringify({ text }) },
+    session.token,
+  );
+}
+
+/**
+ * claim/release/close answer with the chat WITHOUT its messages, unlike
+ * getChat. Callers must merge the header and keep the history they already
+ * hold — assigning the response wholesale blanks the conversation.
+ */
+export type ChatAction = 'claim' | 'release' | 'close';
+
+export function actOnChat(
+  id: number,
+  action: ChatAction,
+  session: Session,
+): Promise<{ chat: Chat }> {
+  return request(`/chats/${id}/${action}`, { method: 'POST' }, session.token);
 }

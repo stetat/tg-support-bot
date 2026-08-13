@@ -43,9 +43,11 @@ function relativeTime(iso: string): string {
 export function ChatCard({
   chat,
   currentOperatorId,
+  onOpen,
 }: {
   chat: Chat;
   currentOperatorId: number;
+  onOpen: () => void;
 }) {
   // "You" has to mean the signed-in operator. Keying it off senderType alone
   // labels a colleague's reply as your own, which is worst exactly where it
@@ -54,7 +56,16 @@ export function ChatCard({
 
   return (
     <article
-      className="flex flex-col gap-1 rounded-xl p-3"
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onOpen();
+        }
+      }}
+      className="flex cursor-pointer flex-col gap-1 rounded-xl p-3 text-left"
       style={{ background: 'var(--card)' }}
     >
       <div className="flex items-baseline justify-between gap-2">

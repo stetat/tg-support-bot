@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { ChatCard } from './components/ChatCard';
+import { Conversation } from './components/Conversation';
 import { DevLogin } from './components/DevLogin';
 import { Filters } from './components/Filters';
 import { Centered, Skeletons } from './components/States';
+import { Toast } from './components/Toast';
 import { ApiError, devLogin, listChats, validateInitData } from './lib/api';
 import { initData, initTelegram } from './lib/telegram';
 import type { Chat, Filter, Session } from './types';
@@ -21,6 +23,14 @@ export default function App() {
   const [filter, setFilter] = useState<Filter>('open');
   const [chats, setChats] = useState<Chat[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
+
+  const [openChatId, setOpenChatId] = useState<number | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Bumped on the way back from a conversation. Neither filter nor session
+  // changes when a chat is taken or closed, so without this the list would
+  // still show the status it had before the operator acted on it.
+  const [listStamp, setListStamp] = useState(0);
 
   // Telegram hands us initData on every open, so there is nothing to persist:
   // a reload simply authenticates again.
@@ -94,7 +104,12 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [filter, session]);
+  }, [filter, session, listStamp]);
+
+  const leaveConversation = useCallback(() => {
+    setOpenChatId(null);
+    setListStamp((stamp) => stamp + 1);
+  }, []);
 
   if (auth.phase === 'checking') {
     return <Skeletons />;
@@ -106,6 +121,20 @@ export default function App() {
 
   if (auth.phase === 'rejected') {
     return <Centered title="You cannot open this app" detail={auth.message} />;
+  }
+
+  if (openChatId !== null) {
+    return (
+      <>
+        <Conversation
+          chatId={openChatId}
+          session={auth.session}
+          onBack={leaveConversation}
+          onToast={setToast}
+        />
+        {toast && <Toast text={toast} onDone={() => setToast(null)} />}
+      </>
+    );
   }
 
   return (
@@ -132,7 +161,12 @@ export default function App() {
       {!listError && chats && chats.length > 0 && (
         <div className="flex flex-col gap-2 p-2">
           {chats.map((chat) => (
-            <ChatCard key={chat.id} chat={chat} currentOperatorId={auth.session.operator.id} />
+            <ChatCard
+              key={chat.id}
+              chat={chat}
+              currentOperatorId={auth.session.operator.id}
+              onOpen={() => setOpenChatId(chat.id)}
+            />
           ))}
         </div>
       )}
