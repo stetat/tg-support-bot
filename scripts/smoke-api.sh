@@ -92,6 +92,12 @@ req GET "$API/chats" -H 'Authorization: Bearer not-a-token'
 say "11. list chats -> expect 200"
 req GET "$API/chats" -H "$AUTH1"
 
+say "12. list chats with a limit -> expect 200, at most 2 rows"
+req GET "$API/chats?limit=2" -H "$AUTH1"
+
+say "13. an absurd limit is clamped, not obeyed -> expect 200"
+req GET "$API/chats?limit=100000" -H "$AUTH1"
+
 # Sorted by last activity, and step 2 just wrote to this run's own chat, so
 # the newest OPEN one is ours.
 CHAT_ID=$(curl -s "$API/chats?status=OPEN" -H "$AUTH1" \
@@ -104,60 +110,60 @@ if [ -z "$CHAT_ID" ]; then
 fi
 echo "chat under test: $CHAT_ID (user $USER_ID)"
 
-say "12. chat detail -> expect 200"
+say "14. chat detail -> expect 200"
 req GET "$API/chats/$CHAT_ID" -H "$AUTH1"
 
-say "13. missing chat -> expect 404"
+say "15. missing chat -> expect 404"
 req GET "$API/chats/999999" -H "$AUTH1"
 
-say "14. claim without a token -> expect 401"
+say "16. claim without a token -> expect 401"
 req POST "$API/chats/$CHAT_ID/claim"
 
-say "15. claim by operator 1 -> expect 200"
+say "17. claim by operator 1 -> expect 200"
 req POST "$API/chats/$CHAT_ID/claim" -H "$AUTH1"
 
-say "16. claim again by operator 2 -> expect 409"
+say "18. claim again by operator 2 -> expect 409"
 req POST "$API/chats/$CHAT_ID/claim" -H "$AUTH2"
 
-say "17. operator 2 writes into a foreign chat -> expect 403"
+say "19. operator 2 writes into a foreign chat -> expect 403"
 req POST "$API/chats/$CHAT_ID/messages" -H 'Content-Type: application/json' \
   -H "$AUTH2" -d '{"text":"hijack"}'
 
-say "18. operator 1 writes -> expect 201"
+say "20. operator 1 writes -> expect 201"
 req POST "$API/chats/$CHAT_ID/messages" -H 'Content-Type: application/json' \
   -H "$AUTH1" -d '{"text":"looking into it"}'
 
 # Transfer hands the chat to a named colleague; these four leave it back with
 # operator 1, so the lifecycle below is unaffected.
-say "19. transfer to yourself -> expect 400"
+say "21. transfer to yourself -> expect 400"
 req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH1" -d '{"operatorId":1}'
 
-say "20. transfer by a non-holder -> expect 403"
+say "22. transfer by a non-holder -> expect 403"
 req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH2" -d '{"operatorId":1}'
 
-say "21. operator 1 transfers to operator 2 -> expect 200"
+say "23. operator 1 transfers to operator 2 -> expect 200"
 req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH1" -d '{"operatorId":2}'
 
-say "22. operator 2 transfers it back -> expect 200"
+say "24. operator 2 transfers it back -> expect 200"
 req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH2" -d '{"operatorId":1}'
 
-say "23. operator 2 closes a foreign chat -> expect 403"
+say "25. operator 2 closes a foreign chat -> expect 403"
 req POST "$API/chats/$CHAT_ID/close" -H "$AUTH2"
 
-say "24. operator 1 releases -> expect 200, back to OPEN"
+say "26. operator 1 releases -> expect 200, back to OPEN"
 req POST "$API/chats/$CHAT_ID/release" -H "$AUTH1"
 
-say "25. operator 2 claims the released chat -> expect 200"
+say "27. operator 2 claims the released chat -> expect 200"
 req POST "$API/chats/$CHAT_ID/claim" -H "$AUTH2"
 
-say "26. operator 2 closes -> expect 200"
+say "28. operator 2 closes -> expect 200"
 req POST "$API/chats/$CHAT_ID/close" -H "$AUTH2"
 
-say "27. write into a closed chat -> expect 409"
+say "29. write into a closed chat -> expect 409"
 req POST "$API/chats/$CHAT_ID/messages" -H 'Content-Type: application/json' \
   -H "$AUTH2" -d '{"text":"still here?"}'
 
-say "28. same user writes again -> expect 201 and chatCreated true"
+say "30. same user writes again -> expect 201 and chatCreated true"
 req POST "$API/webhook/user-message" -H 'Content-Type: application/json' \
   -H "x-internal-key: $INTERNAL_API_KEY" \
   -d "{\"telegramUserId\":$USER_ID,\"telegramChatId\":$USER_ID,\"text\":\"new problem\"}"
