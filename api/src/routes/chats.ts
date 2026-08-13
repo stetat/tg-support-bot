@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { prisma } from '../db.js';
 import { type AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
+import { isAllowed } from '../auth/operators.js';
 import { resolveOperator } from '../middleware/operator.js';
 import { parseId, validateBody } from '../middleware/validate.js';
 import { chatDto, chatListItemDto, chatWithMessagesDto, messageDto } from '../serializers.js';
@@ -15,6 +16,10 @@ const STATUSES = ['OPEN', 'IN_PROGRESS', 'CLOSED'] as const;
 const listQuerySchema = z.object({
   status: z.enum(STATUSES).optional(),
   operatorId: z.coerce.number().int().positive().optional(),
+});
+
+const transferSchema = z.object({
+  operatorId: z.coerce.number().int().positive(),
 });
 
 const operatorMessageSchema = z.object({
@@ -196,6 +201,60 @@ chatsRouter.post('/:id/release', resolveOperator, async (req, res, next) => {
     next(error);
   }
 });
+
+/**
+ * Hand a chat to a named colleague.
+ *
+ * An assignment, not an offer: accepting and declining would need a pending
+ * state, a timeout for a recipient who never answers, and a rule for where the
+ * chat lands then. The status stays IN_PROGRESS on purpose — passing through
+ * the open queue is what release already does.
+ */
+chatsRouter.post(
+  '/:id/transfer',
+  resolveOperator,
+  validateBody(transferSchema),
+  async (req, res, next) => {
+    try {
+      const id = parseId(req.params.id, 'chat');
+      const operator = req.operator!;
+      const { operatorId: targetId } = req.body as z.output<typeof transferSchema>;
+
+      if (targetId === operator.id) {
+        throw badRequest('transfer_to_self', 'Pick a different operator');
+      }
+
+      const target = await prisma.operator.findUnique({ where: { id: targetId } });
+      if (!target || !isAllowed(target.telegramId)) {
+        // Allowlisted is the access question, and auth/operators.ts answers it
+        // for every route. A second rule here would be a second thing to keep
+        // in step.
+        throw forbidden('That operator cannot take chats');
+      }
+
+      const moved = await prisma.chat.updateMany({
+        where: ownedBy(id, operator.id),
+        data: { operatorId: target.id },
+      });
+
+      if (moved.count === 0) {
+        throw await explainLostRace(id, operator.id, 'own');
+      }
+
+      const chat = await prisma.chat.findUniqueOrThrow({
+        where: { id },
+        include: { operator: true },
+      });
+
+      const dto = chatDto(chat);
+      emitChatUpdated(dto);
+
+      res.json({ chat: dto });
+    } catch (error) {
+      next(error);
+    }
+  },
+);
 
 chatsRouter.post('/:id/close', resolveOperator, async (req, res, next) => {
   try {

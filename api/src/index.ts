@@ -6,6 +6,7 @@ import { errorHandler } from './errors.js';
 import { authRouter } from './routes/auth.js';
 import { closeRealtime, initRealtime } from './realtime.js';
 import { chatsRouter } from './routes/chats.js';
+import { operatorsRouter } from './routes/operators.js';
 import { webhookRouter } from './routes/webhook.js';
 
 const app = express();
@@ -19,6 +20,7 @@ app.get('/health', (_req, res) => {
 
 app.use('/auth', authRouter);
 app.use('/chats', chatsRouter);
+app.use('/operators', operatorsRouter);
 app.use('/webhook', webhookRouter);
 
 app.use(errorHandler);
