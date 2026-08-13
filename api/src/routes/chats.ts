@@ -7,6 +7,7 @@ import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { resolveOperator } from '../middleware/operator.js';
 import { parseId, validateBody } from '../middleware/validate.js';
 import { chatDto, chatListItemDto, chatWithMessagesDto, messageDto } from '../serializers.js';
+import { sendMessage } from '../telegram.js';
 
 const STATUSES = ['OPEN', 'IN_PROGRESS', 'CLOSED'] as const;
 
@@ -168,7 +169,7 @@ chatsRouter.post(
     try {
       const id = parseId(req.params.id, 'chat');
       const operator = req.operator!;
-      await requireOwnedChat(id, operator.id);
+      const chat = await requireOwnedChat(id, operator.id);
 
       const body = req.body as z.output<typeof operatorMessageSchema>;
 
@@ -179,7 +180,12 @@ chatsRouter.post(
         prisma.chat.update({ where: { id }, data: { updatedAt: new Date() } }),
       ]);
 
-      res.status(201).json({ message: messageDto(message) });
+      // Store first, deliver second: a Telegram failure must not cost us the
+      // operator's text. `delivered` is the outcome of this one attempt and is
+      // deliberately not persisted — see the ticket for why.
+      const delivery = await sendMessage(chat.telegramChatId, message.text);
+
+      res.status(201).json({ message: messageDto(message), delivered: delivery.delivered });
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
         next(notFound(`Chat ${req.params.id} does not exist`));
