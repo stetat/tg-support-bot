@@ -63,11 +63,14 @@ function Bubble({ message, undelivered }: { message: Message; undelivered: boole
 export function Conversation({
   chatId,
   session,
+  undelivered,
   onBack,
   onToast,
 }: {
   chatId: number;
   session: Session;
+  /** Owned by App: the delivery verdict outlives this screen. */
+  undelivered: number[];
   onBack: () => void;
   onToast: (text: string) => void;
 }) {
@@ -75,10 +78,6 @@ export function Conversation({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-
-  // Ids of messages this session sent that Telegram refused. Not persisted
-  // anywhere — the API reports delivery per attempt, so this is all we know.
-  const [undelivered, setUndelivered] = useState<number[]>([]);
 
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -156,12 +155,10 @@ export function Conversation({
     setBusy(true);
     sendMessage(chatId, text, session)
       .then((result) => {
+        // Accepted, not yet delivered. The verdict arrives as message:delivery
+        // and is handled a level up, where it survives leaving this screen.
         setDraft('');
         setChat((current) => (current ? withMessage(current, result.message) : current));
-        if (!result.delivered) {
-          setUndelivered((ids) => [...ids, result.message.id]);
-          onToast('Saved, but Telegram did not accept it — the user may have blocked the bot');
-        }
       })
       .catch((cause: unknown) => {
         if (cause instanceof ApiError) {

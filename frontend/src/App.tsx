@@ -28,6 +28,12 @@ export default function App() {
   const [openChatId, setOpenChatId] = useState<number | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  // Ids of replies Telegram refused. Lives here, not in the conversation: the
+  // outcome lands seconds after sending, by which time the operator may well
+  // have gone back to the list, and state inside that screen would be gone.
+  // Still not persisted — a reload forgets it, as noted in #6.
+  const [undelivered, setUndelivered] = useState<number[]>([]);
+
   // Bumped whenever the server says something moved. Refetching beats patching
   // the array in place because a chat's filter membership changes with its
   // status: claiming one has to remove it from Open, and re-deriving that per
@@ -127,6 +133,13 @@ export default function App() {
       onChatUpdated: refresh,
       onMessageNew: refresh,
       onReconnect: refresh,
+      onMessageDelivery: (messageId, delivered) => {
+        if (delivered) {
+          return;
+        }
+        setUndelivered((ids) => (ids.includes(messageId) ? ids : [...ids, messageId]));
+        setToast('A reply did not reach Telegram — the user may have blocked the bot');
+      },
     });
   }, []);
 
@@ -142,22 +155,28 @@ export default function App() {
     return <Centered title="You cannot open this app" detail={auth.message} />;
   }
 
+  // Rendered on both screens: a failed delivery is announced seconds later, and
+  // the operator is as likely to be back in the list by then.
+  const toastNode = toast && <Toast text={toast} onDone={() => setToast(null)} />;
+
   if (openChatId !== null) {
     return (
       <>
         <Conversation
           chatId={openChatId}
           session={auth.session}
+          undelivered={undelivered}
           onBack={leaveConversation}
           onToast={setToast}
         />
-        {toast && <Toast text={toast} onDone={() => setToast(null)} />}
+        {toastNode}
       </>
     );
   }
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-lg flex-col">
+      {toastNode}
       <Filters active={filter} onChange={setFilter} />
 
       {listError && <Centered title="Could not load chats" detail={listError} />}

@@ -18,6 +18,8 @@ export type Listener = {
   onChatNew?: (chat: Chat) => void;
   onChatUpdated?: (chat: Chat) => void;
   onMessageNew?: (chatId: number, message: Message) => void;
+  /** How one delivery attempt ended, well after the reply was accepted. */
+  onMessageDelivery?: (messageId: number, delivered: boolean, reason?: string) => void;
   /** Fired after a drop and recovery. Events missed meanwhile are gone — there
    *  is no replay buffer — so subscribers must refetch what they show. */
   onReconnect?: () => void;
@@ -52,6 +54,12 @@ export function connectRealtime(session: Session): () => void {
   );
   socket.on('message:new', (payload: { chatId: number; message: Message }) =>
     fanOut((l) => l.onMessageNew?.(payload.chatId, payload.message)),
+  );
+
+  socket.on(
+    'message:delivery',
+    (payload: { messageId: number; delivered: boolean; reason?: string }) =>
+      fanOut((l) => l.onMessageDelivery?.(payload.messageId, payload.delivered, payload.reason)),
   );
 
   socket.io.on('reconnect', () => fanOut((l) => l.onReconnect?.()));

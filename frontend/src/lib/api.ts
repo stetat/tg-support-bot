@@ -92,11 +92,13 @@ export function getChat(id: number, session: Session): Promise<{ chat: ChatWithM
   return request(`/chats/${id}`, {}, session.token);
 }
 
+/** Answers as soon as the message is stored. How Telegram took it arrives
+ *  separately, as a message:delivery event. */
 export function sendMessage(
   id: number,
   text: string,
   session: Session,
-): Promise<{ message: Message; delivered: boolean }> {
+): Promise<{ message: Message }> {
   return request(
     `/chats/${id}/messages`,
     { method: 'POST', body: JSON.stringify({ text }) },
