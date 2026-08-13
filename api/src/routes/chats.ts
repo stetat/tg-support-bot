@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 
 import { prisma } from '../db.js';
-import { badRequest, conflict, forbidden, notFound } from '../errors.js';
+import { type AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { resolveOperator } from '../middleware/operator.js';
 import { parseId, validateBody } from '../middleware/validate.js';
 import { chatDto, chatListItemDto, chatWithMessagesDto, messageDto } from '../serializers.js';
@@ -81,19 +81,7 @@ chatsRouter.post('/:id/claim', resolveOperator, async (req, res, next) => {
     });
 
     if (claimed.count === 0) {
-      const current = await prisma.chat.findUnique({
-        where: { id },
-        include: { operator: true },
-      });
-
-      if (!current) {
-        throw notFound(`Chat ${id} does not exist`);
-      }
-
-      throw conflict('chat_already_taken', 'This chat is no longer open', {
-        status: current.status,
-        operator: current.operator ? current.operator.name : null,
-      });
+      throw await explainLostRace(id, operator.id, 'claim');
     }
 
     const chat = await prisma.chat.findUniqueOrThrow({
@@ -110,35 +98,85 @@ chatsRouter.post('/:id/claim', resolveOperator, async (req, res, next) => {
   }
 });
 
-/** Shared guard: the chat must exist, be in progress, and be ours. */
-async function requireOwnedChat(id: number, operatorId: number) {
-  const chat = await prisma.chat.findUnique({ where: { id }, include: { operator: true } });
+/**
+ * Explains a conditional update that matched no rows.
+ *
+ * Every transition guards itself with `where` and then lands here when the
+ * database says the chat was not in the state the caller required. Keeping the
+ * state-to-error mapping in one place is the point: four copies of "re-read and
+ * work out why" drift apart the first time the statuses change.
+ *
+ * Which error is right depends on what the caller wanted, hence `intent`.
+ * Returns the error for the caller to throw — throwing from in here would not
+ * narrow the caller's types, and `if (!x) throw await explain(...)` reads
+ * straighter than trusting a helper never to come back.
+ */
+async function explainLostRace(
+  id: number,
+  operatorId: number,
+  intent: 'claim' | 'own',
+): Promise<AppError> {
+  const current = await prisma.chat.findUnique({
+    where: { id },
+    include: { operator: true },
+  });
 
-  if (!chat) {
-    throw notFound(`Chat ${id} does not exist`);
-  }
-  if (chat.status === 'CLOSED') {
-    throw conflict('chat_closed', 'Closed chats are read-only');
-  }
-  if (chat.status !== 'IN_PROGRESS' || chat.operatorId === null) {
-    throw conflict('chat_not_claimed', 'Claim this chat first');
-  }
-  if (chat.operatorId !== operatorId) {
-    throw forbidden(`Chat is handled by ${chat.operator?.name ?? 'another operator'}`);
+  if (!current) {
+    return notFound(`Chat ${id} does not exist`);
   }
 
-  return chat;
+  const taken = () =>
+    conflict('chat_already_taken', 'This chat is no longer open', {
+      status: current.status,
+      operator: current.operator ? current.operator.name : null,
+    });
+
+  // Wanted an unclaimed chat: anything else means somebody got there first.
+  if (intent === 'claim') {
+    return taken();
+  }
+
+  // Wanted a chat we already hold.
+  if (current.status === 'CLOSED') {
+    return conflict('chat_closed', 'Closed chats are read-only');
+  }
+  if (current.status !== 'IN_PROGRESS' || current.operatorId === null) {
+    return conflict('chat_not_claimed', 'Claim this chat first');
+  }
+  if (current.operatorId !== operatorId) {
+    return forbidden(`Chat is handled by ${current.operator?.name ?? 'another operator'}`);
+  }
+
+  // Ownership reads correct now, so the chat moved and moved back between the
+  // update and this read. Rare, but a lie would be worse than a stale answer.
+  return taken();
 }
+
+/** The precondition every owner-only transition writes under. */
+const ownedBy = (id: number, operatorId: number) => ({
+  id,
+  status: 'IN_PROGRESS' as const,
+  operatorId,
+});
 
 chatsRouter.post('/:id/release', resolveOperator, async (req, res, next) => {
   try {
     const id = parseId(req.params.id, 'chat');
     const operator = req.operator!;
-    await requireOwnedChat(id, operator.id);
 
-    const chat = await prisma.chat.update({
-      where: { id },
+    // Conditional, like claim: checking first and writing second leaves a gap
+    // in which the chat can move on, and the write would land anyway.
+    const released = await prisma.chat.updateMany({
+      where: ownedBy(id, operator.id),
       data: { status: 'OPEN', operatorId: null },
+    });
+
+    if (released.count === 0) {
+      throw await explainLostRace(id, operator.id, 'own');
+    }
+
+    const chat = await prisma.chat.findUniqueOrThrow({
+      where: { id },
       include: { operator: true },
     });
 
@@ -155,12 +193,21 @@ chatsRouter.post('/:id/close', resolveOperator, async (req, res, next) => {
   try {
     const id = parseId(req.params.id, 'chat');
     const operator = req.operator!;
-    await requireOwnedChat(id, operator.id);
 
-    // operatorId stays, so a closed chat still shows who handled it.
-    const chat = await prisma.chat.update({
-      where: { id },
+    // operatorId stays, so a closed chat still shows who handled it — which is
+    // exactly why this must be conditional. Unguarded, a close racing a release
+    // would stamp our id onto a chat somebody else had already taken.
+    const closed = await prisma.chat.updateMany({
+      where: ownedBy(id, operator.id),
       data: { status: 'CLOSED' },
+    });
+
+    if (closed.count === 0) {
+      throw await explainLostRace(id, operator.id, 'own');
+    }
+
+    const chat = await prisma.chat.findUniqueOrThrow({
+      where: { id },
       include: { operator: true },
     });
 
@@ -181,17 +228,41 @@ chatsRouter.post(
     try {
       const id = parseId(req.params.id, 'chat');
       const operator = req.operator!;
-      const chat = await requireOwnedChat(id, operator.id);
-
       const body = req.body as z.output<typeof operatorMessageSchema>;
 
-      const [message] = await prisma.$transaction([
-        prisma.message.create({
-          data: { chatId: id, senderType: 'OPERATOR', text: body.text },
-        }),
-        prisma.chat.update({ where: { id }, data: { updatedAt: new Date() } }),
-      ]);
+      // Interactive, not the array form: this has to branch on how many rows
+      // the guard matched, and the array form cannot. The conditional update
+      // goes first and acts as the lock — zero rows rolls the whole thing back,
+      // so a reply can never land in a chat we no longer hold.
+      const written = await prisma.$transaction(async (tx) => {
+        const held = await tx.chat.updateMany({
+          where: ownedBy(id, operator.id),
+          data: { updatedAt: new Date() },
+        });
 
+        if (held.count === 0) {
+          return null;
+        }
+
+        const message = await tx.message.create({
+          data: { chatId: id, senderType: 'OPERATOR', text: body.text },
+        });
+
+        // Read inside the transaction: it used to come from the ownership check
+        // that no longer happens out here, and delivery needs it.
+        const chat = await tx.chat.findUniqueOrThrow({
+          where: { id },
+          select: { telegramChatId: true },
+        });
+
+        return { message, telegramChatId: chat.telegramChatId };
+      });
+
+      if (!written) {
+        throw await explainLostRace(id, operator.id, 'own');
+      }
+
+      const { message, telegramChatId } = written;
       const dto = messageDto(message);
 
       // Broadcast before delivery, not after: other operators have nothing to
@@ -201,7 +272,7 @@ chatsRouter.post(
 
       // Fire and forget. The write above is the confirmation the operator is
       // waiting for; how Telegram took it arrives later as message:delivery.
-      deliverInBackground(id, chat.telegramChatId, message.id, message.text);
+      deliverInBackground(id, telegramChatId, message.id, message.text);
 
       res.status(201).json({ message: dto });
     } catch (error) {
