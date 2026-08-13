@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { ApiError, actOnChat, getChat, sendMessage, type ChatAction } from '../lib/api';
+import {
+  ApiError,
+  actOnChat,
+  getChat,
+  sendMessage,
+  transferChat,
+  type ChatAction,
+} from '../lib/api';
 import { subscribe } from '../lib/realtime';
 import { useBackButton } from '../lib/telegram';
 import type { ChatWithMessages, Message, Session } from '../types';
 import { Centered, Skeletons } from './States';
+import { TransferSheet } from './TransferSheet';
 
 function displayName(chat: ChatWithMessages): string {
   if (chat.firstName) {
@@ -88,6 +96,7 @@ export function Conversation({
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
+  const [transferring, setTransferring] = useState(false);
 
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -151,6 +160,32 @@ export function Conversation({
           load();
         } else {
           onToast('Something went wrong');
+        }
+      })
+      .finally(() => setBusy(false));
+  };
+
+  const handOver = (operatorId: number) => {
+    setBusy(true);
+    transferChat(chatId, operatorId, session)
+      .then((result) => {
+        // Header only, like the other transitions: this response carries no
+        // messages and assigning it would blank the conversation.
+        setTransferring(false);
+        setChat((current) =>
+          current
+            ? { ...current, status: result.chat.status, operator: result.chat.operator }
+            : current,
+        );
+        onToast(`Handed to ${result.chat.operator?.name ?? 'another operator'}`);
+      })
+      .catch((cause: unknown) => {
+        setTransferring(false);
+        if (cause instanceof ApiError) {
+          onToast(cause.message);
+          load();
+        } else {
+          onToast('Could not transfer the chat');
         }
       })
       .finally(() => setBusy(false));
@@ -234,6 +269,15 @@ export function Conversation({
               <button
                 type="button"
                 disabled={busy}
+                onClick={() => setTransferring(true)}
+                className="rounded-lg px-3 py-1.5 text-sm disabled:opacity-50"
+                style={{ background: 'var(--card)' }}
+              >
+                Transfer
+              </button>
+              <button
+                type="button"
+                disabled={busy}
                 onClick={() => act('release')}
                 className="rounded-lg px-3 py-1.5 text-sm disabled:opacity-50"
                 style={{ background: 'var(--card)' }}
@@ -307,6 +351,15 @@ export function Conversation({
           </p>
         )}
       </footer>
+
+      {transferring && (
+        <TransferSheet
+          session={session}
+          pending={busy}
+          onPick={handOver}
+          onClose={() => setTransferring(false)}
+        />
+      )}
     </div>
   );
 }

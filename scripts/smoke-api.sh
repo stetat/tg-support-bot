@@ -127,23 +127,37 @@ say "18. operator 1 writes -> expect 201"
 req POST "$API/chats/$CHAT_ID/messages" -H 'Content-Type: application/json' \
   -H "$AUTH1" -d '{"text":"looking into it"}'
 
-say "19. operator 2 closes a foreign chat -> expect 403"
+# Transfer hands the chat to a named colleague; these four leave it back with
+# operator 1, so the lifecycle below is unaffected.
+say "19. transfer to yourself -> expect 400"
+req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH1" -d '{"operatorId":1}'
+
+say "20. transfer by a non-holder -> expect 403"
+req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH2" -d '{"operatorId":1}'
+
+say "21. operator 1 transfers to operator 2 -> expect 200"
+req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH1" -d '{"operatorId":2}'
+
+say "22. operator 2 transfers it back -> expect 200"
+req POST "$API/chats/$CHAT_ID/transfer" -H 'Content-Type: application/json'   -H "$AUTH2" -d '{"operatorId":1}'
+
+say "23. operator 2 closes a foreign chat -> expect 403"
 req POST "$API/chats/$CHAT_ID/close" -H "$AUTH2"
 
-say "20. operator 1 releases -> expect 200, back to OPEN"
+say "24. operator 1 releases -> expect 200, back to OPEN"
 req POST "$API/chats/$CHAT_ID/release" -H "$AUTH1"
 
-say "21. operator 2 claims the released chat -> expect 200"
+say "25. operator 2 claims the released chat -> expect 200"
 req POST "$API/chats/$CHAT_ID/claim" -H "$AUTH2"
 
-say "22. operator 2 closes -> expect 200"
+say "26. operator 2 closes -> expect 200"
 req POST "$API/chats/$CHAT_ID/close" -H "$AUTH2"
 
-say "23. write into a closed chat -> expect 409"
+say "27. write into a closed chat -> expect 409"
 req POST "$API/chats/$CHAT_ID/messages" -H 'Content-Type: application/json' \
   -H "$AUTH2" -d '{"text":"still here?"}'
 
-say "24. same user writes again -> expect 201 and chatCreated true"
+say "28. same user writes again -> expect 201 and chatCreated true"
 req POST "$API/webhook/user-message" -H 'Content-Type: application/json' \
   -H "x-internal-key: $INTERNAL_API_KEY" \
   -d "{\"telegramUserId\":$USER_ID,\"telegramChatId\":$USER_ID,\"text\":\"new problem\"}"

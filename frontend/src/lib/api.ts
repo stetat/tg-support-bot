@@ -7,7 +7,7 @@
  * covers both the app and the API.
  */
 
-import type { Chat, ChatWithMessages, Filter, Message, Session } from '../types';
+import type { Chat, ChatWithMessages, Filter, Message, Operator, Session } from '../types';
 
 const BASE = '/api';
 
@@ -119,4 +119,22 @@ export function actOnChat(
   session: Session,
 ): Promise<{ chat: Chat }> {
   return request(`/chats/${id}/${action}`, { method: 'POST' }, session.token);
+}
+
+export function listOperators(session: Session): Promise<{ operators: Operator[] }> {
+  return request('/operators', {}, session.token);
+}
+
+/** Hands the chat to someone else. The chat stays IN_PROGRESS; only the
+ *  holder changes. */
+export function transferChat(
+  id: number,
+  operatorId: number,
+  session: Session,
+): Promise<{ chat: Chat }> {
+  return request(
+    `/chats/${id}/transfer`,
+    { method: 'POST', body: JSON.stringify({ operatorId }) },
+    session.token,
+  );
 }

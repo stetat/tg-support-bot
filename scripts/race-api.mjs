@@ -132,6 +132,32 @@ async function messageVersusRelease(tok) {
   );
 }
 
+/** A transfer racing a release: the chat must end up in exactly one place. */
+async function transferVersusRelease(tok) {
+  const id = await freshChat();
+  await post(`/chats/${id}/claim`, tok);
+
+  const [transfer, release] = await Promise.all([
+    post(`/chats/${id}/transfer`, tok, { operatorId: 2 }),
+    post(`/chats/${id}/release`, tok),
+  ]);
+
+  const chat = await getChat(id, tok);
+  const winners = [transfer.status, release.status].filter((c) => c === 200).length;
+
+  check(
+    'transfer racing release leaves one winner',
+    winners === 1,
+    `transfer ${transfer.status}, release ${release.status}`,
+  );
+  check(
+    'the chat is either handed over or released, not both',
+    (chat.status === 'IN_PROGRESS' && chat.operator !== null) ||
+      (chat.status === 'OPEN' && chat.operator === null),
+    `status ${chat.status}, operator ${chat.operator ? chat.operator.name : 'none'}`,
+  );
+}
+
 /** Two tabs of the same operator closing at once. */
 async function doubleClose(tok) {
   const id = await freshChat();
@@ -155,6 +181,7 @@ for (const round of [1, 2, 3]) {
   await concurrentClaims([tok1, tok2], 8);
   await releaseVersusClose(tok1);
   await messageVersusRelease(tok1);
+  await transferVersusRelease(tok1);
   await doubleClose(tok1);
 }
 
